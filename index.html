@@ -74,6 +74,10 @@
             <article class="metric-card income-card"><div class="metric-top"><span>OWED TO YOU</span><span class="metric-icon">↓</span></div><strong id="owedToMeValue">MAD 0.00</strong><small>Friends owe you</small></article>
             <article class="metric-card expense-card"><div class="metric-top"><span>YOU OWE</span><span class="metric-icon">↑</span></div><strong id="iOweValue">MAD 0.00</strong><small>You owe friends</small></article>
           </section>
+          <section class="panel trips-panel">
+            <div class="section-heading"><div><p class="eyebrow">GROUPS</p><h2>Trips</h2></div><button id="addTripBtn" class="small-add">＋ New trip</button></div>
+            <div id="tripList" class="transaction-list"></div>
+          </section>
           <section class="panel friends-panel">
             <div class="section-heading"><div><p class="eyebrow">PEOPLE</p><h2>Friends</h2></div><div class="transaction-tools"><button id="splitExpenseBtn" class="small-add light">Split a bill</button><button id="addFriendBtn" class="small-add">＋ Add friend</button></div></div>
             <div id="friendList" class="transaction-list"></div>
@@ -120,6 +124,53 @@
         <div class="form-row"><label>Date<input id="transferDateInput" type="date" required /></label><label>Note <span class="optional">(optional)</span><input id="transferNoteInput" type="text" maxlength="120" placeholder="e.g. ATM withdrawal" /></label></div>
         <p class="settings-warning">A transfer moves money between your own accounts. It isn't counted as income or an expense.</p>
         <button class="primary-button full-button" type="submit">Save transfer</button>
+      </form>
+    </dialog>
+
+    <dialog id="tripDialog" class="modal">
+      <form id="tripForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">TRIP OR GROUP</p><h2 id="tripDialogTitle">New trip</h2></div><button type="button" class="close-button" data-close="tripDialog" aria-label="Close">×</button></div>
+        <input type="hidden" id="editTripId" />
+        <label>Name<input id="tripNameInput" type="text" maxlength="50" placeholder="e.g. Chefchaouen weekend" required /></label>
+        <fieldset class="split-friends"><legend>Who's in the group</legend><div id="tripMembers" class="check-grid"></div></fieldset>
+        <label>Add new people <span class="optional">(optional)</span><input id="tripNewPeopleInput" type="text" maxlength="200" placeholder="Names separated by commas" /></label>
+        <button class="primary-button full-button" type="submit">Save trip</button>
+      </form>
+    </dialog>
+
+    <dialog id="tripDetailDialog" class="modal">
+      <div class="modal-body">
+        <div class="modal-heading"><div><p class="eyebrow">TRIP</p><h2 id="tripDetailName">Trip</h2></div><button type="button" class="close-button" data-close="tripDetailDialog" aria-label="Close">×</button></div>
+        <div id="tripDetailMeta" class="trip-meta"></div>
+        <div class="form-row"><button class="primary-button" type="button" id="tripAddExpenseBtn">＋ Add expense</button><button class="secondary-button" type="button" id="tripEditBtn">Edit trip</button></div>
+        <div><p class="eyebrow section-label">BALANCES</p><div id="tripBalances"></div></div>
+        <div><p class="eyebrow section-label">WHO PAYS WHOM</p><div id="tripPlan"></div></div>
+        <div><p class="eyebrow section-label">ACTIVITY</p><div id="tripActivity" class="history-list"></div></div>
+        <button class="danger-button full-button" type="button" id="tripDeleteBtn">Delete trip</button>
+      </div>
+    </dialog>
+
+    <dialog id="tripExpenseDialog" class="modal">
+      <form id="tripExpenseForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">TRIP EXPENSE</p><h2 id="tripExpenseTitle">Add expense</h2></div><button type="button" class="close-button" data-close="tripExpenseDialog" aria-label="Close">×</button></div>
+        <input type="hidden" id="editTripExpenseId" />
+        <label>Total<div class="amount-input"><span class="currency-prefix">MAD</span><input id="tripExpenseAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
+        <label>Description<input id="tripExpenseDescriptionInput" type="text" maxlength="70" placeholder="e.g. Hotel, fuel, dinner" required /></label>
+        <div class="form-row"><label>Paid by<select id="tripExpensePaidByInput"></select></label><label>Date<input id="tripExpenseDateInput" type="date" required /></label></div>
+        <div class="form-row"><label>Category<select id="tripExpenseCategoryInput"></select></label><label id="tripExpenseAccountLabel">Paid from<select id="tripExpenseAccountInput"></select></label></div>
+        <fieldset class="split-friends"><legend>Split equally between</legend><div id="tripExpenseSplit" class="check-grid"></div></fieldset>
+        <p id="tripExpensePreview" class="friend-status"></p>
+        <button class="primary-button full-button" type="submit">Save expense</button>
+      </form>
+    </dialog>
+
+    <dialog id="tripPaymentDialog" class="modal">
+      <form id="tripPaymentForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">SETTLE UP</p><h2>Record payment</h2></div><button type="button" class="close-button" data-close="tripPaymentDialog" aria-label="Close">×</button></div>
+        <div class="form-row"><label>From<select id="tripPayFromInput"></select></label><label>To<select id="tripPayToInput"></select></label></div>
+        <label>Amount<div class="amount-input"><span class="currency-prefix">MAD</span><input id="tripPayAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" required /></div></label>
+        <div class="form-row"><label>Date<input id="tripPayDateInput" type="date" required /></label><label id="tripPayAccountLabel"><span id="tripPayAccountLabelText">Received in</span><select id="tripPayAccountInput"></select></label></div>
+        <button class="primary-button full-button" type="submit">Record payment</button>
       </form>
     </dialog>
 
