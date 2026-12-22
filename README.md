@@ -88,7 +88,7 @@ jobs:
 ## Notes and privacy
 
 - Data is saved locally in the browser storage on this device. It does not automatically sync to another device.
-- Clearing Safari website data, removing site data, or using a different browser/profile can remove or separate the records. Export/backup is not currently implemented.
+- Clearing Safari website data, removing site data, or using a different browser/profile can remove or separate the records. Use Settings → Save backup regularly, and Restore backup to bring the data back.
 - The app is not password-protected. Anyone with access to your unlocked phone/browser profile may be able to open it.
 - The service worker caches the app shell for offline use after the first successful online load. Google Fonts are optional; the app uses system fonts as fallbacks.
 - Currency selection changes display formatting only; it does not convert amounts.

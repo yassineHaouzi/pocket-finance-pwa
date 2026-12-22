@@ -20,60 +20,167 @@
         <button id="settingsBtn" class="icon-button" aria-label="Settings" title="Settings">⚙</button>
       </header>
       <main>
-        <section class="welcome">
-          <div><p class="eyebrow" id="todayLabel">YOUR MONEY, IN FOCUS</p><h1>Good money<br><span>habits start here.</span></h1><p class="muted">A clearer picture of your everyday finances.</p></div>
-          <div class="welcome-orb" aria-hidden="true"><span>✦</span></div>
-        </section>
-        <section class="summary-grid">
-          <article class="balance-card">
-            <div class="card-label">TOTAL BALANCE <span class="live-dot"></span></div>
-            <div class="balance-value" id="balanceValue">MAD 0.00</div>
-            <div class="balance-foot"><span id="balanceNote">Across all your activity</span><span class="balance-icon">↗</span></div>
-          </article>
-          <article class="metric-card income-card"><div class="metric-top"><span>INCOME</span><span class="metric-icon">↓</span></div><strong id="incomeValue">MAD 0.00</strong><small>This month</small></article>
-          <article class="metric-card expense-card"><div class="metric-top"><span>EXPENSES</span><span class="metric-icon">↑</span></div><strong id="expenseValue">MAD 0.00</strong><small>This month</small></article>
-        </section>
-        <section class="content-grid">
-          <article class="panel spending-panel">
-            <div class="section-heading"><div><p class="eyebrow">YOUR ACTIVITY</p><h2>Spending overview</h2></div><select id="periodSelect" aria-label="Spending period"><option value="month">This month</option><option value="all">All time</option></select></div>
-            <div class="chart-summary"><div><span class="chart-dot"></span><span id="chartCaption">Expenses by category</span></div><strong id="periodTotal">MAD 0.00</strong></div>
-            <div id="categoryChart" class="category-chart"><div class="empty-chart">Add an expense to see your spending breakdown.</div></div>
-          </article>
-          <article class="panel quick-panel">
-            <p class="eyebrow">QUICK ACTION</p><h2>Keep things up to date.</h2><p class="muted">Record a transaction in seconds and let your dashboard do the rest.</p>
-            <button class="primary-button full-button" id="addIncomeBtn"><span>＋</span> Add income</button>
-            <button class="secondary-button full-button" id="addExpenseBtn"><span>－</span> Add expense</button>
-            <div class="privacy-note"><span>⌑</span><div><strong>Your data stays on this device</strong><small>No account. No server. No tracking.</small></div></div>
-          </article>
-        </section>
-        <section class="panel transactions-panel">
-          <div class="section-heading"><div><p class="eyebrow">RECENT RECORDS</p><h2>Transactions</h2></div><div class="transaction-tools"><select id="filterSelect" aria-label="Filter transactions"><option value="all">All activity</option><option value="income">Income</option><option value="expense">Expenses</option></select><button id="addTransactionBtn" class="small-add">＋ Add new</button></div></div>
-          <div id="transactionList" class="transaction-list"><div class="empty-state"><div class="empty-icon">↗</div><strong>Your story starts here</strong><span>Add your first income or expense to see it here.</span></div></div>
-        </section>
+        <nav class="view-tabs" aria-label="Sections">
+          <button class="view-tab active" data-view="home" aria-pressed="true">Overview</button>
+          <button class="view-tab" data-view="friends" aria-pressed="false">Friends</button>
+        </nav>
+
+        <div id="homeView">
+          <section class="welcome">
+            <div><p class="eyebrow" id="todayLabel">YOUR MONEY, IN FOCUS</p><h1>Good money<br><span>habits start here.</span></h1><p class="muted">A clearer picture of your everyday finances.</p></div>
+            <div class="welcome-orb" aria-hidden="true"><span>✦</span></div>
+          </section>
+          <section class="summary-grid">
+            <article class="balance-card">
+              <div class="card-label">TOTAL BALANCE <span class="live-dot"></span></div>
+              <div class="balance-value" id="balanceValue">MAD 0.00</div>
+              <div class="balance-foot"><span id="balanceNote">Across all your accounts</span><span class="balance-icon">↗</span></div>
+            </article>
+            <article class="metric-card income-card"><div class="metric-top"><span>INCOME</span><span class="metric-icon">↓</span></div><strong id="incomeValue">MAD 0.00</strong><small>This month</small></article>
+            <article class="metric-card expense-card"><div class="metric-top"><span>EXPENSES</span><span class="metric-icon">↑</span></div><strong id="expenseValue">MAD 0.00</strong><small>This month</small></article>
+          </section>
+          <section class="panel accounts-panel">
+            <div class="section-heading"><div><p class="eyebrow">WHERE YOUR MONEY IS</p><h2>Accounts</h2></div><button id="addAccountBtn" class="small-add">＋ Add account</button></div>
+            <div id="accountList" class="account-grid"></div>
+            <p id="accountHint" class="account-hint" hidden>Tap <strong>Bank account</strong> and enter how much is in it today. Do the same for your cash.</p>
+          </section>
+          <section class="content-grid">
+            <article class="panel spending-panel">
+              <div class="section-heading"><div><p class="eyebrow">YOUR ACTIVITY</p><h2>Spending overview</h2></div><select id="periodSelect" aria-label="Spending period"><option value="month">This month</option><option value="all">All time</option></select></div>
+              <div class="chart-summary"><div><span class="chart-dot"></span><span id="chartCaption">Expenses by category</span></div><strong id="periodTotal">MAD 0.00</strong></div>
+              <div id="categoryChart" class="category-chart"></div>
+            </article>
+            <article class="panel quick-panel">
+              <p class="eyebrow">QUICK ACTION</p><h2>Keep things up to date.</h2><p class="muted">Record a transaction in seconds and let your dashboard do the rest.</p>
+              <button class="primary-button full-button" id="addIncomeBtn"><span>＋</span> Add income</button>
+              <button class="secondary-button full-button" id="addExpenseBtn"><span>－</span> Add expense</button>
+              <div class="privacy-note"><span>⌑</span><div><strong>Your data stays on this device</strong><small>No account. No server. Back up from Settings.</small></div></div>
+            </article>
+          </section>
+          <section class="panel transactions-panel">
+            <div class="section-heading"><div><p class="eyebrow">RECENT RECORDS</p><h2>Transactions</h2></div><div class="transaction-tools"><select id="filterSelect" aria-label="Filter transactions"><option value="all">All activity</option><option value="income">Income</option><option value="expense">Expenses</option></select><button id="addTransactionBtn" class="small-add">＋ Add new</button></div></div>
+            <div id="transactionList" class="transaction-list"></div>
+          </section>
+        </div>
+
+        <div id="friendsView" hidden>
+          <section class="summary-grid">
+            <article class="balance-card">
+              <div class="card-label">NET WITH FRIENDS <span class="live-dot"></span></div>
+              <div class="balance-value" id="netFriendsValue">MAD 0.00</div>
+              <div class="balance-foot"><span id="friendsNote">You're all settled up</span><span class="balance-icon">⇄</span></div>
+            </article>
+            <article class="metric-card income-card"><div class="metric-top"><span>OWED TO YOU</span><span class="metric-icon">↓</span></div><strong id="owedToMeValue">MAD 0.00</strong><small>Friends owe you</small></article>
+            <article class="metric-card expense-card"><div class="metric-top"><span>YOU OWE</span><span class="metric-icon">↑</span></div><strong id="iOweValue">MAD 0.00</strong><small>You owe friends</small></article>
+          </section>
+          <section class="panel friends-panel">
+            <div class="section-heading"><div><p class="eyebrow">PEOPLE</p><h2>Friends</h2></div><div class="transaction-tools"><button id="splitExpenseBtn" class="small-add light">Split a bill</button><button id="addFriendBtn" class="small-add">＋ Add friend</button></div></div>
+            <div id="friendList" class="transaction-list"></div>
+          </section>
+        </div>
+
         <footer><span>POCKET FINANCE</span><span>Private by design · Stored locally</span></footer>
       </main>
     </div>
+
     <dialog id="transactionDialog" class="modal">
       <form id="transactionForm" method="dialog">
-        <div class="modal-heading"><div><p class="eyebrow" id="dialogEyebrow">NEW RECORD</p><h2 id="dialogTitle">Add transaction</h2></div><button type="button" class="close-button" id="closeDialog" aria-label="Close">×</button></div>
+        <div class="modal-heading"><div><p class="eyebrow" id="dialogEyebrow">NEW RECORD</p><h2 id="dialogTitle">Add transaction</h2></div><button type="button" class="close-button" data-close="transactionDialog" aria-label="Close">×</button></div>
         <input type="hidden" id="editId" />
-        <div class="type-switch"><button type="button" class="type-option active" data-type="expense">Expense</button><button type="button" class="type-option" data-type="income">Income</button></div>
-        <label>Amount<div class="amount-input"><span id="currencyPrefix">MAD</span><input id="amountInput" type="number" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
+        <div class="type-switch" id="txTypeSwitch"><button type="button" class="type-option active" data-type="expense">Expense</button><button type="button" class="type-option" data-type="income">Income</button></div>
+        <label>Amount<div class="amount-input"><span class="currency-prefix">MAD</span><input id="amountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
         <label>Description<input id="descriptionInput" type="text" maxlength="70" placeholder="e.g. Grocery shopping" required /></label>
-        <div class="form-row"><label>Category<select id="categoryInput"></select></label><label>Date<input id="dateInput" type="date" required /></label></div>
-        <label>Note <span class="optional">(optional)</span><input id="noteInput" type="text" maxlength="120" placeholder="Add a little detail" /></label>
+        <div class="form-row"><label>Category<select id="categoryInput"></select></label><label><span id="accountLabelText">Paid from</span><select id="accountInput"></select></label></div>
+        <div class="form-row"><label>Date<input id="dateInput" type="date" required /></label><label>Note <span class="optional">(optional)</span><input id="noteInput" type="text" maxlength="120" placeholder="A little detail" /></label></div>
         <button class="primary-button full-button save-button" type="submit">Save transaction</button>
       </form>
     </dialog>
+
+    <dialog id="accountDialog" class="modal">
+      <form id="accountForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">ACCOUNT</p><h2 id="accountDialogTitle">Add account</h2></div><button type="button" class="close-button" data-close="accountDialog" aria-label="Close">×</button></div>
+        <input type="hidden" id="editAccountId" />
+        <label>Name<input id="accountNameInput" type="text" maxlength="40" placeholder="e.g. CIH Bank" required /></label>
+        <label>Type<select id="accountTypeInput"><option value="bank">Bank account</option><option value="cash">Cash</option><option value="card">Card</option><option value="savings">Savings</option></select></label>
+        <label>Starting balance<div class="amount-input"><span class="currency-prefix">MAD</span><input id="accountOpeningInput" type="number" inputmode="decimal" step="0.01" placeholder="0.00" /></div></label>
+        <p class="settings-warning">Enter what was in this account <strong>before</strong> the first transaction you record in it. If you're starting today, enter today's balance.</p>
+        <p class="settings-warning" id="accountCurrentText" hidden></p>
+        <button class="primary-button full-button" type="submit">Save account</button>
+        <button class="danger-button full-button" type="button" id="deleteAccountBtn" hidden>Delete account</button>
+      </form>
+    </dialog>
+
+    <dialog id="friendDialog" class="modal">
+      <form id="friendForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">NEW FRIEND</p><h2>Add friend</h2></div><button type="button" class="close-button" data-close="friendDialog" aria-label="Close">×</button></div>
+        <label>Name<input id="friendNameInput" type="text" maxlength="40" placeholder="e.g. Karim" required /></label>
+        <button class="primary-button full-button" type="submit">Add friend</button>
+      </form>
+    </dialog>
+
+    <dialog id="friendDetailDialog" class="modal">
+      <div class="modal-body">
+        <div class="modal-heading"><div><p class="eyebrow">FRIEND</p><h2 id="friendDetailName">Friend</h2></div><button type="button" class="close-button" data-close="friendDetailDialog" aria-label="Close">×</button></div>
+        <div id="friendDetailStatus" class="friend-status"></div>
+        <div class="form-row"><button class="secondary-button" type="button" id="friendAddRecordBtn">＋ Add record</button><button class="primary-button" type="button" id="friendSettleBtn">Settle up</button></div>
+        <div><p class="eyebrow history-title">HISTORY</p><div id="friendHistory" class="history-list"></div></div>
+        <button class="danger-button full-button" type="button" id="friendRemoveBtn">Remove friend</button>
+      </div>
+    </dialog>
+
+    <dialog id="debtDialog" class="modal">
+      <form id="debtForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">MONEY BETWEEN FRIENDS</p><h2>Add record</h2></div><button type="button" class="close-button" data-close="debtDialog" aria-label="Close">×</button></div>
+        <label>Friend<select id="debtPersonInput"></select></label>
+        <div class="type-switch" id="debtKindSwitch"><button type="button" class="type-option active" data-kind="lent">They owe me</button><button type="button" class="type-option" data-kind="borrowed">I owe them</button></div>
+        <label>Amount<div class="amount-input"><span class="currency-prefix">MAD</span><input id="debtAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
+        <label>What for<input id="debtDescriptionInput" type="text" maxlength="70" placeholder="e.g. Lunch, taxi, loan" /></label>
+        <div class="form-row"><label>Date<input id="debtDateInput" type="date" required /></label><label><span id="debtAccountLabelText">Paid from</span><select id="debtAccountInput"></select></label></div>
+        <p class="settings-warning">Pick an account if money actually left or entered it now. Leave "Don't change my balance" for an old debt.</p>
+        <button class="primary-button full-button" type="submit">Save record</button>
+      </form>
+    </dialog>
+
+    <dialog id="settleDialog" class="modal">
+      <form id="settleForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">SETTLE UP</p><h2 id="settleTitle">Settle up</h2></div><button type="button" class="close-button" data-close="settleDialog" aria-label="Close">×</button></div>
+        <p id="settleSummary" class="friend-status"></p>
+        <label>Amount paid<div class="amount-input"><span class="currency-prefix">MAD</span><input id="settleAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" required /></div></label>
+        <div class="form-row"><label>Date<input id="settleDateInput" type="date" required /></label><label><span id="settleAccountLabelText">Received in</span><select id="settleAccountInput"></select></label></div>
+        <button class="primary-button full-button" type="submit">Record payment</button>
+      </form>
+    </dialog>
+
+    <dialog id="splitDialog" class="modal">
+      <form id="splitForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">YOU PAID, SHARED WITH FRIENDS</p><h2>Split a bill</h2></div><button type="button" class="close-button" data-close="splitDialog" aria-label="Close">×</button></div>
+        <label>Total you paid<div class="amount-input"><span class="currency-prefix">MAD</span><input id="splitAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
+        <label>Description<input id="splitDescriptionInput" type="text" maxlength="70" placeholder="e.g. Dinner at the café" required /></label>
+        <div class="form-row"><label>Category<select id="splitCategoryInput"></select></label><label>Paid from<select id="splitAccountInput"></select></label></div>
+        <label>Date<input id="splitDateInput" type="date" required /></label>
+        <fieldset class="split-friends"><legend>Split equally with</legend><div id="splitFriends"></div></fieldset>
+        <p id="splitPreview" class="friend-status"></p>
+        <button class="primary-button full-button" type="submit">Save split</button>
+      </form>
+    </dialog>
+
     <dialog id="settingsDialog" class="modal">
       <form id="settingsForm" method="dialog">
-        <div class="modal-heading"><div><p class="eyebrow">PREFERENCES</p><h2>Settings</h2></div><button type="button" class="close-button" id="closeSettings" aria-label="Close">×</button></div>
+        <div class="modal-heading"><div><p class="eyebrow">PREFERENCES</p><h2>Settings</h2></div><button type="button" class="close-button" data-close="settingsDialog" aria-label="Close">×</button></div>
         <label>Currency<select id="currencyInputSetting"><option value="MAD">MAD · Moroccan dirham</option><option value="USD">USD · US dollar</option><option value="EUR">EUR · Euro</option><option value="GBP">GBP · British pound</option><option value="CAD">CAD · Canadian dollar</option></select></label>
         <p class="settings-warning">Changing currency only changes how amounts are displayed. It does not convert existing records.</p>
         <button class="primary-button full-button" type="submit">Save preferences</button>
+        <div class="settings-section">
+          <p class="eyebrow">BACKUP</p>
+          <p class="settings-warning">Your data lives only on this phone. Save a backup file regularly (e.g. to iCloud Drive) so you can restore it if the app is removed.</p>
+          <p class="settings-warning" id="lastBackupText">No backup yet.</p>
+          <div class="form-row"><button class="secondary-button" type="button" id="exportBtn">Save backup</button><button class="secondary-button" type="button" id="importBtn">Restore backup</button></div>
+          <input type="file" id="importFile" accept="application/json,.json" hidden />
+        </div>
         <button class="danger-button full-button" type="button" id="clearDataBtn">Delete all my data</button>
       </form>
     </dialog>
+
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
