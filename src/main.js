@@ -61,6 +61,12 @@ function normalizeState(raw) {
       category: String(t.category || 'Other'), date: validDate(t.date), note: String(t.note || ''),
       accountId: accountIds.has(String(t.accountId)) ? String(t.accountId) : fallback, createdAt: Number(t.createdAt) || 0
     }));
+  const transfers = (Array.isArray(raw?.transfers) ? raw.transfers : [])
+    .filter(t => t && t.id && positive(t.amount) && accountIds.has(String(t.fromId)) && accountIds.has(String(t.toId)) && String(t.fromId) !== String(t.toId))
+    .map(t => ({
+      id: String(t.id), fromId: String(t.fromId), toId: String(t.toId), amount: Number(t.amount),
+      date: validDate(t.date), note: String(t.note || ''), createdAt: Number(t.createdAt) || 0
+    }));
   const people = (Array.isArray(raw?.people) ? raw.people : []).filter(p => p && p.id).map(p => ({
     id: String(p.id), name: String(p.name || 'Friend').slice(0, 40), archived: !!p.archived, createdAt: Number(p.createdAt) || 0
   }));
@@ -73,7 +79,7 @@ function normalizeState(raw) {
     }));
   return {
     currency: typeof raw?.currency === 'string' && raw.currency ? raw.currency : 'MAD',
-    accounts, transactions, people, debts,
+    accounts, transactions, transfers, people, debts,
     lastBackupAt: Number(raw?.lastBackupAt) || 0
   };
 }
@@ -121,13 +127,15 @@ function accountBalance(id) {
   let total = acc ? acc.opening : 0;
   for (const t of state.transactions) if (t.accountId === id) total += t.type === 'income' ? t.amount : -t.amount;
   for (const d of state.debts) if (d.accountId === id) total += debtKinds[d.kind].account * d.amount;
+  for (const t of state.transfers) { if (t.fromId === id) total -= t.amount; if (t.toId === id) total += t.amount; }
   return round2(total);
 }
 function personNet(id) {
   return round2(state.debts.filter(d => d.personId === id).reduce((s, d) => s + debtKinds[d.kind].owesMe * d.amount, 0));
 }
 function accountInUse(id) {
-  return state.transactions.some(t => t.accountId === id) || state.debts.some(d => d.accountId === id);
+  return state.transactions.some(t => t.accountId === id) || state.debts.some(d => d.accountId === id)
+    || state.transfers.some(t => t.fromId === id || t.toId === id);
 }
 function fillAccountSelect(select, selected, noneLabel) {
   const options = state.accounts.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`);
@@ -180,15 +188,37 @@ function renderChart() {
 }
 function renderTransactions() {
   const filter = $('filterSelect').value;
-  const tx = state.transactions.filter(t => filter === 'all' || t.type === filter).sort(byNewest);
-  $('transactionList').innerHTML = tx.length ? tx.map(t => `
+  const query = $('searchInput').value.trim().toLowerCase();
+  const accName = (id) => accountById(id)?.name || '—';
+  const items = [];
+  if (filter !== 'transfer') state.transactions.filter(t => filter === 'all' || t.type === filter).forEach(t => items.push({
+    kind: 'tx', t, date: t.date, createdAt: t.createdAt,
+    text: [t.description, t.category, t.note, accName(t.accountId), t.type, t.amount.toFixed(2)].join(' ')
+  }));
+  if (filter === 'all' || filter === 'transfer') state.transfers.forEach(t => items.push({
+    kind: 'transfer', t, date: t.date, createdAt: t.createdAt,
+    text: ['transfer', accName(t.fromId), accName(t.toId), t.note, t.amount.toFixed(2)].join(' ')
+  }));
+  const shown = items.filter(i => !query || i.text.toLowerCase().includes(query)).sort(byNewest);
+  if (!shown.length) {
+    $('transactionList').innerHTML = query
+      ? `<div class="empty-state"><div class="empty-icon">⌕</div><strong>No matches</strong><span>Nothing found for “${escapeHtml($('searchInput').value.trim())}”.</span></div>`
+      : '<div class="empty-state"><div class="empty-icon">↗</div><strong>No transactions yet</strong><span>Your income and expenses will appear here.</span></div>';
+    return;
+  }
+  $('transactionList').innerHTML = shown.map(({ kind, t }) => kind === 'transfer' ? `
+    <div class="transaction-row">
+      <div class="transaction-symbol transfer">⇄</div>
+      <div class="transaction-main"><strong>${escapeHtml(accName(t.fromId))} → ${escapeHtml(accName(t.toId))}</strong><span>Transfer · ${shortDate(t.date)}</span>${t.note ? `<small>${escapeHtml(t.note)}</small>` : ''}</div>
+      <div class="transaction-amount transfer">${money(t.amount)}</div>
+      <div class="row-actions"><button data-edit-transfer="${escapeHtml(t.id)}" aria-label="Edit transfer" title="Edit">✎</button><button data-delete-transfer="${escapeHtml(t.id)}" aria-label="Delete transfer" title="Delete">×</button></div>
+    </div>` : `
     <div class="transaction-row">
       <div class="transaction-symbol ${t.type}">${t.type === 'income' ? '↙' : '↗'}</div>
       <div class="transaction-main"><strong>${escapeHtml(t.description)}</strong><span>${escapeHtml(t.category)} · ${escapeHtml(accountById(t.accountId)?.name || '—')} · ${shortDate(t.date)}</span>${t.note ? `<small>${escapeHtml(t.note)}</small>` : ''}</div>
       <div class="transaction-amount ${t.type}">${t.type === 'income' ? '+' : '−'}${money(t.amount)}</div>
       <div class="row-actions"><button data-edit="${escapeHtml(t.id)}" aria-label="Edit ${escapeHtml(t.description)}" title="Edit">✎</button><button data-delete="${escapeHtml(t.id)}" aria-label="Delete ${escapeHtml(t.description)}" title="Delete">×</button></div>
-    </div>`).join('')
-    : '<div class="empty-state"><div class="empty-icon">↗</div><strong>No transactions yet</strong><span>Your income and expenses will appear here.</span></div>';
+    </div>`).join('');
 }
 function renderFriends() {
   const people = activePeople();
@@ -296,6 +326,38 @@ function deleteAccount() {
   state.accounts = state.accounts.filter(a => a.id !== id);
   const saved = persist(); closeOnSuccess('accountDialog');
   if (saved) showToast('Account deleted');
+}
+
+/* ---------- transfers ---------- */
+function openTransfer(transfer = null) {
+  if (state.accounts.length < 2) return showToast('Add a second account first.');
+  $('transferForm').reset();
+  $('editTransferId').value = transfer?.id || '';
+  $('transferTitle').textContent = transfer ? 'Edit transfer' : 'Transfer';
+  fillAccountSelect($('transferFromInput'), transfer?.fromId);
+  fillAccountSelect($('transferToInput'), transfer?.toId ?? state.accounts[1].id);
+  $('transferAmountInput').value = transfer?.amount ?? '';
+  $('transferDateInput').value = transfer?.date ?? dateOnly();
+  $('transferNoteInput').value = transfer?.note ?? '';
+  $('transferDialog').showModal();
+}
+// Keep "From" and "To" different: when one is changed to match the other, move the other.
+function keepTransferAccountsApart(changed, other) {
+  if (changed.value !== other.value) return;
+  other.value = state.accounts.find(a => a.id !== changed.value).id;
+}
+function saveTransfer(event) {
+  event.preventDefault();
+  const amount = Number($('transferAmountInput').value);
+  const fromId = $('transferFromInput').value, toId = $('transferToInput').value;
+  if (!positive(amount)) return showToast('Enter a valid amount.');
+  if (fromId === toId) return showToast('Pick two different accounts.');
+  const id = $('editTransferId').value;
+  const item = { id: id || newId(), fromId, toId, amount: round2(amount), date: validDate($('transferDateInput').value), note: $('transferNoteInput').value.trim(), createdAt: Date.now() };
+  if (id) state.transfers = state.transfers.map(t => t.id === id ? { ...item, createdAt: t.createdAt } : t);
+  else state.transfers.push(item);
+  const saved = persist(); closeOnSuccess('transferDialog');
+  if (saved) showToast(id ? 'Transfer updated' : 'Transfer saved');
 }
 
 /* ---------- friends ---------- */
@@ -500,7 +562,19 @@ function init() {
       if (persist()) showToast('Transaction deleted');
       render();
     }
+    const editTr = e.target.closest('[data-edit-transfer]'), delTr = e.target.closest('[data-delete-transfer]');
+    if (editTr) { const t = state.transfers.find(x => x.id === editTr.dataset.editTransfer); if (t) openTransfer(t); }
+    if (delTr && confirm('Delete this transfer?')) {
+      state.transfers = state.transfers.filter(x => x.id !== delTr.dataset.deleteTransfer);
+      if (persist()) showToast('Transfer deleted');
+      render();
+    }
   };
+  $('searchInput').oninput = renderTransactions;
+  $('transferBtn').onclick = () => openTransfer();
+  $('transferForm').onsubmit = saveTransfer;
+  $('transferFromInput').onchange = () => keepTransferAccountsApart($('transferFromInput'), $('transferToInput'));
+  $('transferToInput').onchange = () => keepTransferAccountsApart($('transferToInput'), $('transferFromInput'));
 
   $('addAccountBtn').onclick = () => openAccount();
   $('accountList').onclick = (e) => { const b = e.target.closest('[data-account]'); if (b) openAccount(accountById(b.dataset.account)); };

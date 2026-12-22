@@ -40,7 +40,7 @@
             <article class="metric-card expense-card"><div class="metric-top"><span>EXPENSES</span><span class="metric-icon">↑</span></div><strong id="expenseValue">MAD 0.00</strong><small>This month</small></article>
           </section>
           <section class="panel accounts-panel">
-            <div class="section-heading"><div><p class="eyebrow">WHERE YOUR MONEY IS</p><h2>Accounts</h2></div><button id="addAccountBtn" class="small-add">＋ Add account</button></div>
+            <div class="section-heading"><div><p class="eyebrow">WHERE YOUR MONEY IS</p><h2>Accounts</h2></div><div class="transaction-tools"><button id="transferBtn" class="small-add light">⇄ Transfer</button><button id="addAccountBtn" class="small-add">＋ Account</button></div></div>
             <div id="accountList" class="account-grid"></div>
             <p id="accountHint" class="account-hint" hidden>Tap <strong>Bank account</strong> and enter how much is in it today. Do the same for your cash.</p>
           </section>
@@ -58,7 +58,8 @@
             </article>
           </section>
           <section class="panel transactions-panel">
-            <div class="section-heading"><div><p class="eyebrow">RECENT RECORDS</p><h2>Transactions</h2></div><div class="transaction-tools"><select id="filterSelect" aria-label="Filter transactions"><option value="all">All activity</option><option value="income">Income</option><option value="expense">Expenses</option></select><button id="addTransactionBtn" class="small-add">＋ Add new</button></div></div>
+            <div class="section-heading"><div><p class="eyebrow">RECENT RECORDS</p><h2>Transactions</h2></div><div class="transaction-tools"><select id="filterSelect" aria-label="Filter transactions"><option value="all">All activity</option><option value="income">Income</option><option value="expense">Expenses</option><option value="transfer">Transfers</option></select><button id="addTransactionBtn" class="small-add">＋ Add new</button></div></div>
+            <input id="searchInput" class="search-input" type="search" placeholder="Search transactions…" aria-label="Search transactions" autocomplete="off" />
             <div id="transactionList" class="transaction-list"></div>
           </section>
         </div>
@@ -107,6 +108,18 @@
         <p class="settings-warning" id="accountCurrentText" hidden></p>
         <button class="primary-button full-button" type="submit">Save account</button>
         <button class="danger-button full-button" type="button" id="deleteAccountBtn" hidden>Delete account</button>
+      </form>
+    </dialog>
+
+    <dialog id="transferDialog" class="modal">
+      <form id="transferForm" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">MOVE MONEY</p><h2 id="transferTitle">Transfer</h2></div><button type="button" class="close-button" data-close="transferDialog" aria-label="Close">×</button></div>
+        <input type="hidden" id="editTransferId" />
+        <div class="form-row"><label>From<select id="transferFromInput"></select></label><label>To<select id="transferToInput"></select></label></div>
+        <label>Amount<div class="amount-input"><span class="currency-prefix">MAD</span><input id="transferAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
+        <div class="form-row"><label>Date<input id="transferDateInput" type="date" required /></label><label>Note <span class="optional">(optional)</span><input id="transferNoteInput" type="text" maxlength="120" placeholder="e.g. ATM withdrawal" /></label></div>
+        <p class="settings-warning">A transfer moves money between your own accounts. It isn't counted as income or an expense.</p>
+        <button class="primary-button full-button" type="submit">Save transfer</button>
       </form>
     </dialog>
 
