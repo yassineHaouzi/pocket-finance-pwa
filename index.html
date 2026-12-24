@@ -107,9 +107,8 @@
         <input type="hidden" id="editAccountId" />
         <label>Name<input id="accountNameInput" type="text" maxlength="40" placeholder="e.g. CIH Bank" required /></label>
         <label>Type<select id="accountTypeInput"><option value="bank">Bank account</option><option value="cash">Cash</option><option value="card">Card</option><option value="savings">Savings</option></select></label>
-        <label>Starting balance<div class="amount-input"><span class="currency-prefix">MAD</span><input id="accountOpeningInput" type="number" inputmode="decimal" step="0.01" placeholder="0.00" /></div></label>
-        <p class="settings-warning">Enter what was in this account <strong>before</strong> the first transaction you record in it. If you're starting today, enter today's balance.</p>
-        <p class="settings-warning" id="accountCurrentText" hidden></p>
+        <label>Current balance<div class="amount-input"><span class="currency-prefix">MAD</span><input id="accountBalanceInput" type="number" inputmode="decimal" step="0.01" placeholder="0.00" /></div></label>
+        <p class="settings-warning">Type the amount your bank app (or wallet) shows right now. Your past records stay exactly as they are.</p>
         <button class="primary-button full-button" type="submit">Save account</button>
         <button class="danger-button full-button" type="button" id="deleteAccountBtn" hidden>Delete account</button>
       </form>
@@ -188,6 +187,7 @@
         <div id="friendDetailStatus" class="friend-status"></div>
         <div class="form-row"><button class="secondary-button" type="button" id="friendAddRecordBtn">＋ Add record</button><button class="primary-button" type="button" id="friendSettleBtn">Settle up</button></div>
         <div><p class="eyebrow history-title">HISTORY</p><div id="friendHistory" class="history-list"></div></div>
+        <button class="secondary-button full-button" type="button" id="friendClearBtn" hidden>Clear settled history</button>
         <button class="danger-button full-button" type="button" id="friendRemoveBtn">Remove friend</button>
       </div>
     </dialog>
@@ -243,6 +243,21 @@
         </div>
         <button class="danger-button full-button" type="button" id="clearDataBtn">Delete all my data</button>
       </form>
+    </dialog>
+
+    <dialog id="deleteDialog" class="modal">
+      <div class="modal-body">
+        <div class="modal-heading"><div><p class="eyebrow">DELETE</p><h2 id="deleteTitle">Delete?</h2></div><button type="button" class="close-button" data-close="deleteDialog" aria-label="Close">×</button></div>
+        <p id="deleteMessage" class="settings-warning"></p>
+        <div id="deleteEffectsBox" class="friend-status">
+          <span>This moved money in your accounts:</span>
+          <ul id="deleteEffects" class="effect-list"></ul>
+        </div>
+        <button class="primary-button full-button" type="button" id="deleteKeepBtn">Delete, keep my balance</button>
+        <p id="deleteKeepHint" class="settings-warning">Your account amounts stay exactly as they are now. Use this when the money really moved.</p>
+        <button class="secondary-button full-button" type="button" id="deleteUndoBtn">Delete and undo the balance change</button>
+        <p id="deleteUndoHint" class="settings-warning">Your account amounts go back as if this never happened. Use this for a mistake.</p>
+      </div>
     </dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

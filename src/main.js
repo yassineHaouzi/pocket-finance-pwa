@@ -162,6 +162,66 @@ function accountBalance(id) {
   return round2(total);
 }
 
+/* ---------- deleting without changing balances ---------- */
+// How much each record changed each account, as { accountId: signedAmount }.
+function addEffect(map, accountId, delta) {
+  if (!accountId || !accountById(accountId)) return;
+  map[accountId] = round2((map[accountId] || 0) + delta);
+}
+const effectsOf = {
+  transaction: (t) => { const m = {}; addEffect(m, t.accountId, t.type === 'income' ? t.amount : -t.amount); return m; },
+  transfer: (t) => { const m = {}; addEffect(m, t.fromId, -t.amount); addEffect(m, t.toId, t.amount); return m; },
+  debt: (d) => { const m = {}; addEffect(m, d.accountId, debtKinds[d.kind].account * d.amount); return m; },
+  tripExpense: (e) => { const m = {}; if (e.paidBy === ME) addEffect(m, e.accountId, -e.amount); return m; },
+  tripPayment: (p) => { const m = {}; addEffect(m, p.accountId, p.to === ME ? p.amount : -p.amount); return m; }
+};
+function mergeEffects(maps) {
+  const m = {};
+  maps.forEach(x => Object.entries(x).forEach(([id, v]) => addEffect(m, id, v)));
+  return m;
+}
+let deleteResolver = null;
+// Ask how to delete. Resolves 'keep' (balances stay as they are), 'undo' (balances change back) or null (cancelled).
+function askDelete(title, message, effects = {}) {
+  const entries = Object.entries(effects).filter(([, v]) => !isZero(v));
+  $('deleteTitle').textContent = title;
+  $('deleteMessage').textContent = message;
+  $('deleteMessage').hidden = !message;
+  $('deleteEffects').innerHTML = entries.map(([id, v]) => `<li><span>${escapeHtml(accountById(id).name)}</span><strong class="${v > 0 ? 'income' : 'expense'}">${v > 0 ? '+' : '−'}${money(Math.abs(v))}</strong></li>`).join('');
+  const moved = entries.length > 0;
+  $('deleteEffectsBox').hidden = !moved;
+  $('deleteKeepBtn').textContent = moved ? 'Delete, keep my balance' : 'Delete';
+  $('deleteKeepBtn').className = moved ? 'primary-button full-button' : 'danger-button full-button';
+  ['deleteKeepHint', 'deleteUndoBtn', 'deleteUndoHint'].forEach(id => { $(id).hidden = !moved; });
+  if (deleteResolver) deleteResolver(null);
+  $('deleteDialog').returnValue = '';
+  $('deleteDialog').showModal();
+  return new Promise(resolve => { deleteResolver = resolve; });
+}
+// "Keep my balance": move each change into the account's starting amount, so the total stays the same.
+function keepBalances(choice, effects) {
+  if (choice !== 'keep') return;
+  for (const [id, v] of Object.entries(effects)) {
+    const acc = accountById(id);
+    if (acc) acc.opening = round2(acc.opening + v);
+  }
+}
+function deletedToast(choice, effects, what) {
+  const moved = Object.values(effects).some(v => !isZero(v));
+  return `${what} deleted${moved ? (choice === 'keep' ? ' · balance kept' : ' · balance updated') : ''}`;
+}
+// Shared flow: ask, then remove the record(s) and keep or undo their account effects.
+async function confirmDelete({ title, message = '', effects = {}, remove, what, afterRemove }) {
+  const choice = await askDelete(title, message, effects);
+  if (!choice) return false;
+  keepBalances(choice, effects);
+  remove();
+  afterRemove?.();
+  if (persist()) showToast(deletedToast(choice, effects, what));
+  render();
+  return true;
+}
+
 /* ---------- trip maths ---------- */
 const tripById = (id) => state.trips.find(t => t.id === id);
 const memberName = (id) => (id === ME ? 'You' : personById(id)?.name || 'Someone');
@@ -403,24 +463,25 @@ function openAccount(account = null) {
   $('accountDialogTitle').textContent = account ? 'Edit account' : 'Add account';
   $('accountNameInput').value = account?.name ?? '';
   $('accountTypeInput').value = account?.type ?? 'bank';
-  $('accountOpeningInput').value = account ? account.opening : '';
-  $('accountCurrentText').hidden = !account;
-  if (account) $('accountCurrentText').textContent = `Current balance with all records: ${money(accountBalance(account.id))}`;
+  $('accountBalanceInput').value = account ? accountBalance(account.id).toFixed(2) : '';
   $('deleteAccountBtn').hidden = !account;
   $('accountDialog').showModal();
 }
 function saveAccount(event) {
   event.preventDefault();
   const name = $('accountNameInput').value.trim();
-  const openingRaw = $('accountOpeningInput').value;
-  const opening = openingRaw === '' ? 0 : Number(openingRaw);
-  if (!name || !Number.isFinite(opening)) return showToast('Enter a name and a valid balance.');
-  const id = $('editAccountId').value;
-  const item = { id: id || newId(), name, type: $('accountTypeInput').value, opening: round2(opening) };
-  if (id) state.accounts = state.accounts.map(a => a.id === id ? item : a);
+  const raw = $('accountBalanceInput').value;
+  const target = raw === '' ? 0 : Number(raw);
+  if (!name || !Number.isFinite(target)) return showToast('Enter a name and a valid balance.');
+  const id = $('editAccountId').value, existing = accountById(id);
+  // The balance is the starting amount plus every record, so shift the starting amount
+  // by the difference: the account then shows exactly what was typed and no record changes.
+  const diff = existing ? round2(target - accountBalance(id)) : 0;
+  const item = { id: id || newId(), name, type: $('accountTypeInput').value, opening: existing ? round2(existing.opening + diff) : round2(target) };
+  if (existing) state.accounts = state.accounts.map(a => a.id === id ? item : a);
   else state.accounts.push(item);
   const saved = persist(); closeOnSuccess('accountDialog');
-  if (saved) showToast(id ? 'Account updated' : 'Account added');
+  if (saved) showToast(!existing ? 'Account added' : isZero(diff) ? 'Account updated' : `${name} is now ${money(target)}`);
 }
 function deleteAccount() {
   const id = $('editAccountId').value;
@@ -491,6 +552,7 @@ function renderFriendDetail() {
     : `You owe <strong></strong> <span class="expense">${money(-n)}</span>`;
   $('friendDetailStatus').querySelector('strong').textContent = p.name;
   $('friendSettleBtn').disabled = isZero(n);
+  $('friendClearBtn').hidden = !(isZero(n) && state.debts.some(d => d.personId === p.id));
   const history = state.debts.filter(d => d.personId === p.id).sort(byNewest);
   $('friendHistory').innerHTML = history.length ? history.map(d => {
     const k = debtKinds[d.kind];
@@ -715,15 +777,22 @@ function renderTripDetail() {
       <div class="row-actions"><button type="button" data-edit-trip-expense="${escapeHtml(item.id)}" aria-label="Edit expense" title="Edit">✎</button><button type="button" data-delete-trip-expense="${escapeHtml(item.id)}" aria-label="Delete expense" title="Delete">×</button></div></div>`;
   }).join('') : '<div class="empty-chart">No expenses yet.</div>';
 }
-function deleteTrip() {
+async function deleteTrip() {
   const trip = tripById(currentTripId);
   if (!trip) return;
-  if (!confirm(`Delete "${trip.name}" with all its expenses and payments?\n\nAnything you paid in this trip will also be removed from your account balances.`)) return;
-  state.trips = state.trips.filter(t => t.id !== trip.id);
-  state.tripExpenses = state.tripExpenses.filter(e => e.tripId !== trip.id);
-  state.tripPayments = state.tripPayments.filter(p => p.tripId !== trip.id);
-  const saved = persist(); closeOnSuccess('tripDetailDialog');
-  if (saved) showToast('Trip deleted');
+  const effects = mergeEffects([
+    ...state.tripExpenses.filter(e => e.tripId === trip.id).map(effectsOf.tripExpense),
+    ...state.tripPayments.filter(p => p.tripId === trip.id).map(effectsOf.tripPayment)
+  ]);
+  await confirmDelete({
+    title: `Delete "${trip.name}"?`, message: 'All its expenses and payments will be removed.', effects, what: 'Trip',
+    afterRemove: () => $('tripDetailDialog').close(),
+    remove: () => {
+      state.trips = state.trips.filter(t => t.id !== trip.id);
+      state.tripExpenses = state.tripExpenses.filter(e => e.tripId !== trip.id);
+      state.tripPayments = state.tripPayments.filter(p => p.tripId !== trip.id);
+    }
+  });
 }
 function openTripExpense(expense = null) {
   const trip = tripById(currentTripId);
@@ -858,18 +927,19 @@ function init() {
   $('transactionList').onclick = (e) => {
     const edit = e.target.closest('[data-edit]'), del = e.target.closest('[data-delete]');
     if (edit) { const t = state.transactions.find(x => x.id === edit.dataset.edit); if (t) openTransaction(t.type, t); }
-    if (del && confirm('Delete this transaction?')) {
-      state.transactions = state.transactions.filter(x => x.id !== del.dataset.delete);
-      if (persist()) showToast('Transaction deleted');
-      render();
-    }
+    const tx = del && state.transactions.find(x => x.id === del.dataset.delete);
+    if (tx) confirmDelete({
+      title: 'Delete this transaction?', message: `${tx.description} · ${money(tx.amount)}`, effects: effectsOf.transaction(tx), what: 'Transaction',
+      remove: () => { state.transactions = state.transactions.filter(x => x.id !== tx.id); }
+    });
     const editTr = e.target.closest('[data-edit-transfer]'), delTr = e.target.closest('[data-delete-transfer]');
     if (editTr) { const t = state.transfers.find(x => x.id === editTr.dataset.editTransfer); if (t) openTransfer(t); }
-    if (delTr && confirm('Delete this transfer?')) {
-      state.transfers = state.transfers.filter(x => x.id !== delTr.dataset.deleteTransfer);
-      if (persist()) showToast('Transfer deleted');
-      render();
-    }
+    const tr = delTr && state.transfers.find(x => x.id === delTr.dataset.deleteTransfer);
+    if (tr) confirmDelete({
+      title: 'Delete this transfer?', message: `${accountById(tr.fromId)?.name} → ${accountById(tr.toId)?.name} · ${money(tr.amount)}`,
+      effects: effectsOf.transfer(tr), what: 'Transfer',
+      remove: () => { state.transfers = state.transfers.filter(x => x.id !== tr.id); }
+    });
   };
   $('searchInput').oninput = renderTransactions;
   $('transactionList').addEventListener('click', (e) => { const b = e.target.closest('[data-open-trip]'); if (b) openTripDetail(b.dataset.openTrip); });
@@ -886,16 +956,18 @@ function init() {
     const delExp = e.target.closest('[data-delete-trip-expense]');
     const delPay = e.target.closest('[data-delete-trip-payment]');
     if (edit) { const x = state.tripExpenses.find(t => t.id === edit.dataset.editTripExpense); if (x) openTripExpense(x); }
-    if (delExp && confirm('Delete this expense?')) {
-      state.tripExpenses = state.tripExpenses.filter(t => t.id !== delExp.dataset.deleteTripExpense);
-      if (persist()) showToast('Expense deleted');
-      render();
-    }
-    if (delPay && confirm('Delete this payment?')) {
-      state.tripPayments = state.tripPayments.filter(t => t.id !== delPay.dataset.deleteTripPayment);
-      if (persist()) showToast('Payment deleted');
-      render();
-    }
+    const exp = delExp && state.tripExpenses.find(t => t.id === delExp.dataset.deleteTripExpense);
+    if (exp) confirmDelete({
+      title: 'Delete this expense?', message: `${exp.description} · ${money(exp.amount)}. Trip balances will be recalculated.`,
+      effects: effectsOf.tripExpense(exp), what: 'Expense',
+      remove: () => { state.tripExpenses = state.tripExpenses.filter(t => t.id !== exp.id); }
+    });
+    const pay = delPay && state.tripPayments.find(t => t.id === delPay.dataset.deleteTripPayment);
+    if (pay) confirmDelete({
+      title: 'Delete this payment?', message: `${memberName(pay.from)} paid ${memberObject(pay.to)} ${money(pay.amount)}. Trip balances will be recalculated.`,
+      effects: effectsOf.tripPayment(pay), what: 'Payment',
+      remove: () => { state.tripPayments = state.tripPayments.filter(t => t.id !== pay.id); }
+    });
   };
   $('tripExpenseForm').onsubmit = saveTripExpense;
   $('tripExpensePaidByInput').onchange = updateTripExpenseForm;
@@ -922,12 +994,33 @@ function init() {
   $('friendRemoveBtn').onclick = removeFriend;
   $('friendHistory').onclick = (e) => {
     const del = e.target.closest('[data-delete-debt]');
-    if (del && confirm('Delete this record?')) {
-      state.debts = state.debts.filter(d => d.id !== del.dataset.deleteDebt);
-      if (persist()) showToast('Record deleted');
-      render(); renderFriendDetail();
-    }
+    const debt = del && state.debts.find(d => d.id === del.dataset.deleteDebt);
+    if (debt) confirmDelete({
+      title: 'Delete this record?',
+      message: `${debtKinds[debt.kind].text(personById(debt.personId)?.name || 'Friend')} · ${money(debt.amount)}. What this friend owes will change.`,
+      effects: effectsOf.debt(debt), what: 'Record',
+      remove: () => { state.debts = state.debts.filter(d => d.id !== debt.id); }
+    });
   };
+  $('friendClearBtn').onclick = () => {
+    const p = personById(currentFriendId);
+    if (!p || !isZero(personNet(p.id))) return;
+    const records = state.debts.filter(d => d.personId === p.id);
+    const effects = mergeEffects(records.map(effectsOf.debt));
+    // Settled history is cleaned up without touching any account balance.
+    if (!confirm(`Clear all ${records.length} settled records with ${p.name}?\n\nYour account balances will not change.`)) return;
+    keepBalances('keep', effects);
+    state.debts = state.debts.filter(d => d.personId !== p.id);
+    if (persist()) showToast(`History with ${p.name} cleared`);
+    render();
+  };
+  $('deleteKeepBtn').onclick = () => $('deleteDialog').close('keep');
+  $('deleteUndoBtn').onclick = () => $('deleteDialog').close('undo');
+  $('deleteDialog').addEventListener('close', () => {
+    const resolve = deleteResolver;
+    deleteResolver = null;
+    if (resolve) resolve($('deleteDialog').returnValue || null);
+  });
   document.querySelectorAll('#debtKindSwitch .type-option').forEach(b => b.onclick = () => setDebtKind(b.dataset.kind));
   $('debtForm').onsubmit = saveDebt;
   $('settleForm').onsubmit = saveSettle;
