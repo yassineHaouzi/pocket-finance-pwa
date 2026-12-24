@@ -26,7 +26,7 @@ const isZero = (v) => Math.abs(v) < 0.005;
 
 let state; // loaded in init(), after every helper below is defined
 let activeType = 'expense';
-let debtKind = 'lent';
+let debtKind = 'borrowed';
 let currentFriendId = null;
 let currentTripId = null;
 let toastTimer;
@@ -565,7 +565,7 @@ function openDebt(personId) {
   $('debtForm').reset();
   $('debtPersonInput').innerHTML = people.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
   $('debtPersonInput').value = personId && personById(personId) ? personId : people[0].id;
-  setDebtKind('lent');
+  setDebtKind('borrowed'); // default: "I owe them"
   $('debtDateInput').value = dateOnly();
   $('debtDialog').showModal();
 }
