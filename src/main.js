@@ -106,6 +106,13 @@ function normalizeState(raw) {
       date: validDate(p.date), createdAt: Number(p.createdAt) || 0
     }))
     .filter(p => p.from !== p.to && tripMembers.get(p.tripId).has(p.from) && tripMembers.get(p.tripId).has(p.to));
+  // Friends and trips are kept separate from accounts. Older data linked some of their records to an
+  // account: fold those amounts into the account's starting amount so every balance stays exactly the
+  // same, then drop the link. Worked out from the raw data each time, so running it twice is harmless.
+  const fold = (accountId, delta) => { const acc = accounts.find(a => a.id === accountId); if (acc) acc.opening = round2(acc.opening + delta); };
+  debts.forEach(d => { if (d.accountId) fold(d.accountId, debtKinds[d.kind].account * d.amount); delete d.accountId; });
+  tripExpenses.forEach(e => { if (e.accountId) fold(e.accountId, -e.amount); delete e.accountId; delete e.category; });
+  tripPayments.forEach(p => { if (p.accountId) fold(p.accountId, p.to === ME ? p.amount : -p.amount); delete p.accountId; });
   return {
     currency: typeof raw?.currency === 'string' && raw.currency ? raw.currency : 'MAD',
     accounts, transactions, transfers, people, debts, trips, tripExpenses, tripPayments,
@@ -155,11 +162,8 @@ function accountBalance(id) {
   const acc = accountById(id);
   let total = acc ? acc.opening : 0;
   for (const t of state.transactions) if (t.accountId === id) total += t.type === 'income' ? t.amount : -t.amount;
-  for (const d of state.debts) if (d.accountId === id) total += debtKinds[d.kind].account * d.amount;
   for (const t of state.transfers) { if (t.fromId === id) total -= t.amount; if (t.toId === id) total += t.amount; }
-  for (const e of state.tripExpenses) if (e.paidBy === ME && e.accountId === id) total -= e.amount;
-  for (const p of state.tripPayments) if (p.accountId === id) total += p.to === ME ? p.amount : -p.amount;
-  return round2(total);
+  return round2(total); // friends and trips never change account balances
 }
 
 /* ---------- deleting without changing balances ---------- */
@@ -170,16 +174,8 @@ function addEffect(map, accountId, delta) {
 }
 const effectsOf = {
   transaction: (t) => { const m = {}; addEffect(m, t.accountId, t.type === 'income' ? t.amount : -t.amount); return m; },
-  transfer: (t) => { const m = {}; addEffect(m, t.fromId, -t.amount); addEffect(m, t.toId, t.amount); return m; },
-  debt: (d) => { const m = {}; addEffect(m, d.accountId, debtKinds[d.kind].account * d.amount); return m; },
-  tripExpense: (e) => { const m = {}; if (e.paidBy === ME) addEffect(m, e.accountId, -e.amount); return m; },
-  tripPayment: (p) => { const m = {}; addEffect(m, p.accountId, p.to === ME ? p.amount : -p.amount); return m; }
+  transfer: (t) => { const m = {}; addEffect(m, t.fromId, -t.amount); addEffect(m, t.toId, t.amount); return m; }
 };
-function mergeEffects(maps) {
-  const m = {};
-  maps.forEach(x => Object.entries(x).forEach(([id, v]) => addEffect(m, id, v)));
-  return m;
-}
 let deleteResolver = null;
 // Ask how to delete. Resolves 'keep' (balances stay as they are), 'undo' (balances change back) or null (cancelled).
 function askDelete(title, message, effects = {}) {
@@ -265,8 +261,6 @@ function settlementPlan(bal) {
   return plan;
 }
 const tripTotal = (tripId) => round2(state.tripExpenses.filter(e => e.tripId === tripId).reduce((s, e) => s + e.amount, 0));
-// My share of every trip expense I'm part of: this is my real spending, used in stats and the transaction list.
-const myTripShares = () => state.tripExpenses.filter(e => e.splitAmong.includes(ME)).map(e => ({ e, share: sharesFor(e.amount, e.splitAmong)[ME] }));
 function membersWithRecords(tripId) {
   const used = new Set();
   state.tripExpenses.filter(e => e.tripId === tripId).forEach(e => { used.add(e.paidBy); e.splitAmong.forEach(id => used.add(id)); });
@@ -277,9 +271,7 @@ function personNet(id) {
   return round2(state.debts.filter(d => d.personId === id).reduce((s, d) => s + debtKinds[d.kind].owesMe * d.amount, 0));
 }
 function accountInUse(id) {
-  return state.transactions.some(t => t.accountId === id) || state.debts.some(d => d.accountId === id)
-    || state.transfers.some(t => t.fromId === id || t.toId === id)
-    || state.tripExpenses.some(e => e.accountId === id) || state.tripPayments.some(p => p.accountId === id);
+  return state.transactions.some(t => t.accountId === id) || state.transfers.some(t => t.fromId === id || t.toId === id);
 }
 function fillAccountSelect(select, selected, noneLabel) {
   const options = state.accounts.map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`);
@@ -305,8 +297,7 @@ function renderHome() {
   $('balanceValue').textContent = money(total);
   $('balanceNote').textContent = `Across ${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'}`;
   $('incomeValue').textContent = money(sumMonth('income'));
-  const tripMonth = myTripShares().filter(x => isThisMonth(x.e.date)).reduce((s, x) => s + x.share, 0);
-  $('expenseValue').textContent = money(sumMonth('expense') + tripMonth);
+  $('expenseValue').textContent = money(sumMonth('expense'));
   renderAccounts(); renderChart(); renderTransactions();
 }
 function renderAccounts() {
@@ -323,8 +314,7 @@ function renderAccounts() {
 function renderChart() {
   const period = $('periodSelect').value;
   const inPeriod = (date) => period === 'all' || isThisMonth(date);
-  const spending = state.transactions.filter(t => t.type === 'expense' && inPeriod(t.date)).map(t => ({ category: t.category, amount: t.amount }))
-    .concat(myTripShares().filter(x => inPeriod(x.e.date)).map(x => ({ category: x.e.category, amount: x.share })));
+  const spending = state.transactions.filter(t => t.type === 'expense' && inPeriod(t.date));
   const total = spending.reduce((s, t) => s + t.amount, 0);
   $('periodTotal').textContent = money(total);
   const grouped = {};
@@ -348,10 +338,6 @@ function renderTransactions() {
     kind: 'transfer', t, date: t.date, createdAt: t.createdAt,
     text: ['transfer', accName(t.fromId), accName(t.toId), t.note, t.amount.toFixed(2)].join(' ')
   }));
-  if (filter === 'all' || filter === 'expense') myTripShares().forEach(({ e, share }) => items.push({
-    kind: 'trip', t: e, share, date: e.date, createdAt: e.createdAt,
-    text: ['trip', e.description, e.category, tripById(e.tripId)?.name, memberName(e.paidBy), share.toFixed(2), e.amount.toFixed(2)].join(' ')
-  }));
   const shown = items.filter(i => !query || i.text.toLowerCase().includes(query)).sort(byNewest);
   if (!shown.length) {
     $('transactionList').innerHTML = query
@@ -359,13 +345,7 @@ function renderTransactions() {
       : '<div class="empty-state"><div class="empty-icon">↗</div><strong>No transactions yet</strong><span>Your income and expenses will appear here.</span></div>';
     return;
   }
-  $('transactionList').innerHTML = shown.map(({ kind, t, share }) => kind === 'trip' ? `
-    <div class="transaction-row">
-      <div class="transaction-symbol trip">✈</div>
-      <div class="transaction-main"><strong>${escapeHtml(t.description)}</strong><span>${escapeHtml(t.category)} · ${escapeHtml(tripById(t.tripId)?.name || 'Trip')} · ${escapeHtml(memberName(t.paidBy))} paid · ${shortDate(t.date)}</span><small>Your share of ${money(t.amount)}</small></div>
-      <div class="transaction-amount expense">−${money(share)}</div>
-      <div class="row-actions"><button data-open-trip="${escapeHtml(t.tripId)}" aria-label="Open trip" title="Open trip">›</button></div>
-    </div>` : kind === 'transfer' ? `
+  $('transactionList').innerHTML = shown.map(({ kind, t }) => kind === 'transfer' ? `
     <div class="transaction-row">
       <div class="transaction-symbol transfer">⇄</div>
       <div class="transaction-main"><strong>${escapeHtml(accName(t.fromId))} → ${escapeHtml(accName(t.toId))}</strong><span>Transfer · ${shortDate(t.date)}</span>${t.note ? `<small>${escapeHtml(t.note)}</small>` : ''}</div>
@@ -556,7 +536,7 @@ function renderFriendDetail() {
   const history = state.debts.filter(d => d.personId === p.id).sort(byNewest);
   $('friendHistory').innerHTML = history.length ? history.map(d => {
     const k = debtKinds[d.kind];
-    const meta = [d.description, shortDate(d.date), d.accountId ? accountById(d.accountId)?.name : ''].filter(Boolean).map(escapeHtml).join(' · ');
+    const meta = [d.description, shortDate(d.date)].filter(Boolean).map(escapeHtml).join(' · ');
     const settle = d.kind === 'paid_me' || d.kind === 'paid_them';
     return `<div class="transaction-row">
       <div class="transaction-symbol ${k.account > 0 ? 'income' : 'expense'}">${settle ? '✓' : k.account > 0 ? '↙' : '↗'}</div>
@@ -578,7 +558,6 @@ function removeFriend() {
 function setDebtKind(kind) {
   debtKind = kind;
   document.querySelectorAll('#debtKindSwitch .type-option').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
-  $('debtAccountLabelText').textContent = kind === 'lent' ? 'Paid from' : 'Received in';
 }
 function openDebt(personId) {
   const people = activePeople();
@@ -588,7 +567,6 @@ function openDebt(personId) {
   $('debtPersonInput').value = personId && personById(personId) ? personId : people[0].id;
   setDebtKind('lent');
   $('debtDateInput').value = dateOnly();
-  fillAccountSelect($('debtAccountInput'), '', "Don't change my balance");
   $('debtDialog').showModal();
 }
 function saveDebt(event) {
@@ -597,8 +575,7 @@ function saveDebt(event) {
   if (!positive(amount)) return showToast('Enter a valid amount.');
   state.debts.push({
     id: newId(), personId: $('debtPersonInput').value, kind: debtKind, amount: round2(amount),
-    description: $('debtDescriptionInput').value.trim(), date: validDate($('debtDateInput').value),
-    accountId: $('debtAccountInput').value, createdAt: Date.now()
+    description: $('debtDescriptionInput').value.trim(), date: validDate($('debtDateInput').value), createdAt: Date.now()
   });
   const saved = persist(); closeOnSuccess('debtDialog');
   if ($('friendDetailDialog').open) renderFriendDetail();
@@ -614,9 +591,6 @@ function openSettle() {
   $('settleSummary').textContent = n > 0 ? `${p.name} owes you ${money(n)}. Enter how much they paid back.` : `You owe ${p.name} ${money(-n)}. Enter how much you paid back.`;
   $('settleAmountInput').value = Math.abs(n).toFixed(2);
   $('settleDateInput').value = dateOnly();
-  $('settleAccountLabelText').textContent = n > 0 ? 'Received in' : 'Paid from';
-  fillAccountSelect($('settleAccountInput'), undefined, "Don't change my balance");
-  $('settleAccountInput').value = state.accounts[0].id;
   $('settleDialog').showModal();
 }
 function saveSettle(event) {
@@ -627,7 +601,7 @@ function saveSettle(event) {
   const n = personNet(p.id);
   state.debts.push({
     id: newId(), personId: p.id, kind: n > 0 ? 'paid_me' : 'paid_them', amount: round2(amount), description: 'Settle up',
-    date: validDate($('settleDateInput').value), accountId: $('settleAccountInput').value, createdAt: Date.now()
+    date: validDate($('settleDateInput').value), createdAt: Date.now()
   });
   const saved = persist(); closeOnSuccess('settleDialog');
   renderFriendDetail();
@@ -637,8 +611,6 @@ function openSplit() {
   const people = activePeople();
   if (!people.length) return showToast('Add a friend first.');
   $('splitForm').reset();
-  $('splitCategoryInput').innerHTML = categories.expense.map(c => `<option>${escapeHtml(c)}</option>`).join('');
-  fillAccountSelect($('splitAccountInput'));
   $('splitDateInput').value = dateOnly();
   $('splitFriends').innerHTML = people.map(p => `<label class="check-row"><input type="checkbox" value="${escapeHtml(p.id)}" /><span>${escapeHtml(p.name)}</span></label>`).join('');
   updateSplitPreview();
@@ -653,20 +625,15 @@ function splitShares() {
 }
 function updateSplitPreview() {
   const s = splitShares();
-  $('splitPreview').textContent = s ? `Each person pays ${money(s.share)}. Your share ${money(s.mine)} is saved as an expense, and each friend will owe you ${money(s.share)}.` : 'Enter the total and pick at least one friend.';
+  $('splitPreview').textContent = s ? `Each person pays ${money(s.share)}. Each friend will owe you ${money(s.share)} (your own share is ${money(s.mine)}).` : 'Enter the total and pick at least one friend.';
 }
 function saveSplit(event) {
   event.preventDefault();
   const s = splitShares();
   const description = $('splitDescriptionInput').value.trim();
   if (!s || !description) return showToast('Enter the total, a description and at least one friend.');
-  const date = validDate($('splitDateInput').value), accountId = $('splitAccountInput').value, now = Date.now();
-  const names = s.ids.map(id => personById(id)?.name).filter(Boolean);
-  if (s.mine > 0) state.transactions.push({
-    id: newId(), type: 'expense', amount: s.mine, description, category: $('splitCategoryInput').value, accountId, date,
-    note: `My share · split with ${names.join(', ')} · total ${money(s.total)}`, createdAt: now
-  });
-  s.ids.forEach(personId => state.debts.push({ id: newId(), personId, kind: 'lent', amount: s.share, description: `Split: ${description}`, date, accountId, createdAt: now }));
+  const date = validDate($('splitDateInput').value), now = Date.now();
+  s.ids.forEach(personId => state.debts.push({ id: newId(), personId, kind: 'lent', amount: s.share, description: `Split: ${description}`, date, createdAt: now }));
   const saved = persist(); closeOnSuccess('splitDialog');
   if (saved) showToast('Bill split saved');
 }
@@ -764,7 +731,7 @@ function renderTripDetail() {
   ].sort(byNewest);
   $('tripActivity').innerHTML = activity.length ? activity.map(({ kind, item }) => {
     if (kind === 'payment') {
-      const meta = ['Payment', shortDate(item.date), item.accountId ? accountById(item.accountId)?.name : ''].filter(Boolean).map(escapeHtml).join(' · ');
+      const meta = `Payment · ${shortDate(item.date)}`;
       return `<div class="transaction-row"><div class="transaction-symbol income">✓</div>
         <div class="transaction-main"><strong>${escapeHtml(memberName(item.from))} paid ${escapeHtml(memberObject(item.to))}</strong><span>${meta}</span></div>
         <div class="transaction-amount">${money(item.amount)}</div>
@@ -780,12 +747,8 @@ function renderTripDetail() {
 async function deleteTrip() {
   const trip = tripById(currentTripId);
   if (!trip) return;
-  const effects = mergeEffects([
-    ...state.tripExpenses.filter(e => e.tripId === trip.id).map(effectsOf.tripExpense),
-    ...state.tripPayments.filter(p => p.tripId === trip.id).map(effectsOf.tripPayment)
-  ]);
   await confirmDelete({
-    title: `Delete "${trip.name}"?`, message: 'All its expenses and payments will be removed.', effects, what: 'Trip',
+    title: `Delete "${trip.name}"?`, message: 'All its expenses and payments will be removed.', what: 'Trip',
     afterRemove: () => $('tripDetailDialog').close(),
     remove: () => {
       state.trips = state.trips.filter(t => t.id !== trip.id);
@@ -805,9 +768,6 @@ function openTripExpense(expense = null) {
   $('tripExpensePaidByInput').innerHTML = memberOptions(trip);
   $('tripExpensePaidByInput').value = expense?.paidBy ?? ME;
   $('tripExpenseDateInput').value = expense?.date ?? dateOnly();
-  $('tripExpenseCategoryInput').innerHTML = categories.expense.map(c => `<option>${escapeHtml(c)}</option>`).join('');
-  $('tripExpenseCategoryInput').value = expense?.category ?? 'Travel';
-  fillAccountSelect($('tripExpenseAccountInput'), expense ? expense.accountId : state.accounts[0].id, "Don't change my balance");
   $('tripExpenseSplit').innerHTML = tripMemberOrder(trip).map(id => `<label class="check-row"><input type="checkbox" value="${escapeHtml(id)}" ${!expense || expense.splitAmong.includes(id) ? 'checked' : ''} /><span>${escapeHtml(memberName(id))}</span></label>`).join('');
   updateTripExpenseForm();
   $('tripExpenseDialog').showModal();
@@ -817,7 +777,6 @@ function tripExpenseSplitIds() {
 }
 function updateTripExpenseForm() {
   const paidBy = $('tripExpensePaidByInput').value;
-  $('tripExpenseAccountLabel').hidden = paidBy !== ME;
   const amount = Number($('tripExpenseAmountInput').value), ids = tripExpenseSplitIds();
   if (!positive(amount) || !ids.length) { $('tripExpensePreview').textContent = 'Enter the total and pick who shares it.'; return; }
   const shares = sharesFor(amount, ids);
@@ -834,8 +793,7 @@ function saveTripExpense(event) {
   if (!splitAmong.length) return showToast('Pick at least one person to share it.');
   const id = $('editTripExpenseId').value;
   const item = {
-    id: id || newId(), tripId: trip.id, description, amount: round2(amount), category: $('tripExpenseCategoryInput').value, paidBy,
-    accountId: paidBy === ME ? $('tripExpenseAccountInput').value : '', splitAmong, date: validDate($('tripExpenseDateInput').value), createdAt: Date.now()
+    id: id || newId(), tripId: trip.id, description, amount: round2(amount), paidBy, splitAmong, date: validDate($('tripExpenseDateInput').value), createdAt: Date.now()
   };
   if (id) state.tripExpenses = state.tripExpenses.map(e => e.id === id ? { ...item, createdAt: e.createdAt } : e);
   else state.tripExpenses.push(item);
@@ -851,14 +809,7 @@ function openTripPayment(from, to, amount) {
   $('tripPayFromInput').value = from; $('tripPayToInput').value = to;
   $('tripPayAmountInput').value = amount.toFixed(2);
   $('tripPayDateInput').value = dateOnly();
-  fillAccountSelect($('tripPayAccountInput'), state.accounts[0].id, "Don't change my balance");
-  updateTripPaymentForm();
   $('tripPaymentDialog').showModal();
-}
-function updateTripPaymentForm() {
-  const from = $('tripPayFromInput').value, to = $('tripPayToInput').value;
-  $('tripPayAccountLabel').hidden = from !== ME && to !== ME;
-  $('tripPayAccountLabelText').textContent = from === ME ? 'Paid from' : 'Received in';
 }
 function saveTripPayment(event) {
   event.preventDefault();
@@ -867,8 +818,7 @@ function saveTripPayment(event) {
   if (!trip || !positive(amount)) return showToast('Enter a valid amount.');
   if (from === to) return showToast('Pick two different people.');
   state.tripPayments.push({
-    id: newId(), tripId: trip.id, from, to, amount: round2(amount),
-    accountId: from === ME || to === ME ? $('tripPayAccountInput').value : '', date: validDate($('tripPayDateInput').value), createdAt: Date.now()
+    id: newId(), tripId: trip.id, from, to, amount: round2(amount), date: validDate($('tripPayDateInput').value), createdAt: Date.now()
   });
   const saved = persist(); closeOnSuccess('tripPaymentDialog');
   if (saved) showToast(settlementPlan(tripBalances(trip.id)).length ? 'Payment recorded' : 'Everyone is settled up');
@@ -942,7 +892,6 @@ function init() {
     });
   };
   $('searchInput').oninput = renderTransactions;
-  $('transactionList').addEventListener('click', (e) => { const b = e.target.closest('[data-open-trip]'); if (b) openTripDetail(b.dataset.openTrip); });
 
   $('addTripBtn').onclick = () => openTrip();
   $('tripForm').onsubmit = saveTrip;
@@ -959,13 +908,13 @@ function init() {
     const exp = delExp && state.tripExpenses.find(t => t.id === delExp.dataset.deleteTripExpense);
     if (exp) confirmDelete({
       title: 'Delete this expense?', message: `${exp.description} · ${money(exp.amount)}. Trip balances will be recalculated.`,
-      effects: effectsOf.tripExpense(exp), what: 'Expense',
+      what: 'Expense',
       remove: () => { state.tripExpenses = state.tripExpenses.filter(t => t.id !== exp.id); }
     });
     const pay = delPay && state.tripPayments.find(t => t.id === delPay.dataset.deleteTripPayment);
     if (pay) confirmDelete({
       title: 'Delete this payment?', message: `${memberName(pay.from)} paid ${memberObject(pay.to)} ${money(pay.amount)}. Trip balances will be recalculated.`,
-      effects: effectsOf.tripPayment(pay), what: 'Payment',
+      what: 'Payment',
       remove: () => { state.tripPayments = state.tripPayments.filter(t => t.id !== pay.id); }
     });
   };
@@ -974,8 +923,6 @@ function init() {
   $('tripExpenseAmountInput').oninput = updateTripExpenseForm;
   $('tripExpenseSplit').onchange = updateTripExpenseForm;
   $('tripPaymentForm').onsubmit = saveTripPayment;
-  $('tripPayFromInput').onchange = updateTripPaymentForm;
-  $('tripPayToInput').onchange = updateTripPaymentForm;
   $('transferBtn').onclick = () => openTransfer();
   $('transferForm').onsubmit = saveTransfer;
   $('transferFromInput').onchange = () => keepTransferAccountsApart($('transferFromInput'), $('transferToInput'));
@@ -998,7 +945,7 @@ function init() {
     if (debt) confirmDelete({
       title: 'Delete this record?',
       message: `${debtKinds[debt.kind].text(personById(debt.personId)?.name || 'Friend')} · ${money(debt.amount)}. What this friend owes will change.`,
-      effects: effectsOf.debt(debt), what: 'Record',
+      what: 'Record',
       remove: () => { state.debts = state.debts.filter(d => d.id !== debt.id); }
     });
   };
@@ -1006,10 +953,7 @@ function init() {
     const p = personById(currentFriendId);
     if (!p || !isZero(personNet(p.id))) return;
     const records = state.debts.filter(d => d.personId === p.id);
-    const effects = mergeEffects(records.map(effectsOf.debt));
-    // Settled history is cleaned up without touching any account balance.
-    if (!confirm(`Clear all ${records.length} settled records with ${p.name}?\n\nYour account balances will not change.`)) return;
-    keepBalances('keep', effects);
+    if (!confirm(`Clear all ${records.length} settled records with ${p.name}?`)) return;
     state.debts = state.debts.filter(d => d.personId !== p.id);
     if (persist()) showToast(`History with ${p.name} cleared`);
     render();

@@ -74,6 +74,7 @@
             <article class="metric-card income-card"><div class="metric-top"><span>OWED TO YOU</span><span class="metric-icon">↓</span></div><strong id="owedToMeValue">MAD 0.00</strong><small>Friends owe you</small></article>
             <article class="metric-card expense-card"><div class="metric-top"><span>YOU OWE</span><span class="metric-icon">↑</span></div><strong id="iOweValue">MAD 0.00</strong><small>You owe friends</small></article>
           </section>
+          <p class="separate-note">Friends and trips only track who owes whom. They never change your accounts or spending. When money really moves, update your account on Overview.</p>
           <section class="panel trips-panel">
             <div class="section-heading"><div><p class="eyebrow">GROUPS</p><h2>Trips</h2></div><button id="addTripBtn" class="small-add">＋ New trip</button></div>
             <div id="tripList" class="transaction-list"></div>
@@ -156,7 +157,6 @@
         <label>Total<div class="amount-input"><span class="currency-prefix">MAD</span><input id="tripExpenseAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
         <label>Description<input id="tripExpenseDescriptionInput" type="text" maxlength="70" placeholder="e.g. Hotel, fuel, dinner" required /></label>
         <div class="form-row"><label>Paid by<select id="tripExpensePaidByInput"></select></label><label>Date<input id="tripExpenseDateInput" type="date" required /></label></div>
-        <div class="form-row"><label>Category<select id="tripExpenseCategoryInput"></select></label><label id="tripExpenseAccountLabel">Paid from<select id="tripExpenseAccountInput"></select></label></div>
         <fieldset class="split-friends"><legend>Split equally between</legend><div id="tripExpenseSplit" class="check-grid"></div></fieldset>
         <p id="tripExpensePreview" class="friend-status"></p>
         <button class="primary-button full-button" type="submit">Save expense</button>
@@ -168,7 +168,7 @@
         <div class="modal-heading"><div><p class="eyebrow">SETTLE UP</p><h2>Record payment</h2></div><button type="button" class="close-button" data-close="tripPaymentDialog" aria-label="Close">×</button></div>
         <div class="form-row"><label>From<select id="tripPayFromInput"></select></label><label>To<select id="tripPayToInput"></select></label></div>
         <label>Amount<div class="amount-input"><span class="currency-prefix">MAD</span><input id="tripPayAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" required /></div></label>
-        <div class="form-row"><label>Date<input id="tripPayDateInput" type="date" required /></label><label id="tripPayAccountLabel"><span id="tripPayAccountLabelText">Received in</span><select id="tripPayAccountInput"></select></label></div>
+        <label>Date<input id="tripPayDateInput" type="date" required /></label>
         <button class="primary-button full-button" type="submit">Record payment</button>
       </form>
     </dialog>
@@ -199,8 +199,7 @@
         <div class="type-switch" id="debtKindSwitch"><button type="button" class="type-option active" data-kind="lent">They owe me</button><button type="button" class="type-option" data-kind="borrowed">I owe them</button></div>
         <label>Amount<div class="amount-input"><span class="currency-prefix">MAD</span><input id="debtAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
         <label>What for<input id="debtDescriptionInput" type="text" maxlength="70" placeholder="e.g. Lunch, taxi, loan" /></label>
-        <div class="form-row"><label>Date<input id="debtDateInput" type="date" required /></label><label><span id="debtAccountLabelText">Paid from</span><select id="debtAccountInput"></select></label></div>
-        <p class="settings-warning">Pick an account if money actually left or entered it now. Leave "Don't change my balance" for an old debt.</p>
+        <label>Date<input id="debtDateInput" type="date" required /></label>
         <button class="primary-button full-button" type="submit">Save record</button>
       </form>
     </dialog>
@@ -210,7 +209,8 @@
         <div class="modal-heading"><div><p class="eyebrow">SETTLE UP</p><h2 id="settleTitle">Settle up</h2></div><button type="button" class="close-button" data-close="settleDialog" aria-label="Close">×</button></div>
         <p id="settleSummary" class="friend-status"></p>
         <label>Amount paid<div class="amount-input"><span class="currency-prefix">MAD</span><input id="settleAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" required /></div></label>
-        <div class="form-row"><label>Date<input id="settleDateInput" type="date" required /></label><label><span id="settleAccountLabelText">Received in</span><select id="settleAccountInput"></select></label></div>
+        <label>Date<input id="settleDateInput" type="date" required /></label>
+        <p class="settings-warning">This only updates what you and your friend owe each other. If the money went into or out of your bank, update the account on Overview.</p>
         <button class="primary-button full-button" type="submit">Record payment</button>
       </form>
     </dialog>
@@ -220,7 +220,6 @@
         <div class="modal-heading"><div><p class="eyebrow">YOU PAID, SHARED WITH FRIENDS</p><h2>Split a bill</h2></div><button type="button" class="close-button" data-close="splitDialog" aria-label="Close">×</button></div>
         <label>Total you paid<div class="amount-input"><span class="currency-prefix">MAD</span><input id="splitAmountInput" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required /></div></label>
         <label>Description<input id="splitDescriptionInput" type="text" maxlength="70" placeholder="e.g. Dinner at the café" required /></label>
-        <div class="form-row"><label>Category<select id="splitCategoryInput"></select></label><label>Paid from<select id="splitAccountInput"></select></label></div>
         <label>Date<input id="splitDateInput" type="date" required /></label>
         <fieldset class="split-friends"><legend>Split equally with</legend><div id="splitFriends"></div></fieldset>
         <p id="splitPreview" class="friend-status"></p>
